@@ -1,0 +1,100 @@
+/* Holographic HUD theme shared by every page. */
+:root {
+  --bg: #02070c;
+  --holo: #4fe3ff;
+  --holo-dim: rgba(79, 227, 255, 0.35);
+  --holo-faint: rgba(79, 227, 255, 0.12);
+  --hot: #ffb648;
+  --danger: #ff4f5e;
+  --text: #cfefff;
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+  --sans: 'Segoe UI', 'Helvetica Neue', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+button, input { font: inherit; color: inherit; }
+
+/* faint grid + scanlines */
+.hud-bg {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(79, 227, 255, 0.08), transparent 65%),
+    linear-gradient(var(--holo-faint) 1px, transparent 1px) 0 0 / 60px 60px,
+    linear-gradient(90deg, var(--holo-faint) 1px, transparent 1px) 0 0 / 60px 60px;
+  opacity: 0.55;
+}
+.hud-bg::after {
+  content: ''; position: absolute; inset: 0;
+  background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, 0.25) 2px 3px);
+}
+
+.label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--holo); }
+.muted { color: rgba(207, 239, 255, 0.55); }
+
+.btn {
+  background: rgba(79, 227, 255, 0.06); border: 1px solid var(--holo-dim); color: var(--holo);
+  font-family: var(--mono); font-size: 12px; letter-spacing: 0.15em; text-transform: uppercase;
+  padding: 9px 14px; cursor: pointer; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  transition: background 0.15s;
+}
+.btn:hover { background: rgba(79, 227, 255, 0.18); }
+.btn.hot { color: var(--hot); border-color: rgba(255, 182, 72, 0.5); }
+.input {
+  background: rgba(0, 0, 0, 0.4); border: 1px solid var(--holo-dim); padding: 9px 12px; outline: none;
+  font-family: var(--mono); font-size: 13px; width: 100%;
+}
+.input:focus { border-color: var(--holo); }
+
+/* ---------------------------------------------------------------- reactor */
+.reactor { position: relative; width: 220px; height: 220px; }
+.reactor i { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--holo-dim); }
+.reactor i:nth-child(1) { border-style: dashed; animation: spin 18s linear infinite; }
+.reactor i:nth-child(2) { inset: 18%; border: 6px solid transparent; border-top-color: var(--holo); border-bottom-color: var(--holo); animation: spin 4s linear infinite reverse; }
+.reactor i:nth-child(3) { inset: 36%; background: radial-gradient(circle, #fff 0 18%, var(--holo) 40%, transparent 72%); border: none; box-shadow: 0 0 60px var(--holo); animation: pulse 2.4s ease-in-out infinite; }
+.reactor.small { width: 90px; height: 90px; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: 0.65; transform: scale(0.92); } }
+
+/* ---------------------------------------------------------------- cards */
+.card {
+  position: absolute; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column;
+  background: linear-gradient(160deg, rgba(10, 40, 58, 0.72), rgba(2, 14, 22, 0.82));
+  border: 1px solid var(--holo-dim);
+  box-shadow: 0 0 40px rgba(79, 227, 255, 0.12), inset 0 0 30px rgba(79, 227, 255, 0.06);
+  backdrop-filter: blur(6px);
+  clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px);
+  transition: box-shadow 0.2s, border-color 0.2s;
+}
+.card-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px 8px 24px; border-bottom: 1px solid var(--holo-faint); flex: none; }
+.card-head .label { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.card-head button { background: none; border: 1px solid var(--holo-faint); color: var(--holo); width: 26px; height: 22px; cursor: pointer; font-size: 13px; line-height: 1; }
+.card-head button:hover { background: var(--holo-faint); }
+.card-body { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; padding: 14px; overflow: hidden; }
+.card.focus { border-color: var(--hot); box-shadow: 0 0 60px rgba(255, 182, 72, 0.35); }
+.card.focus .card-head .label { color: var(--hot); }
+
+.card-clock { flex-direction: column; }
+.clock-time { font-family: var(--mono); font-size: clamp(28px, 7vmin, 120px); color: #e9fbff; text-shadow: 0 0 24px var(--holo); letter-spacing: 0.05em; }
+.clock-date { font-family: var(--mono); letter-spacing: 0.35em; color: var(--holo); font-size: clamp(10px, 1.6vmin, 22px); margin-top: 8px; }
+.card-note p { font-size: clamp(16px, 3vmin, 44px); line-height: 1.35; margin: 0; white-space: pre-wrap; text-align: center; }
+.card-image img, .card-video video { max-width: 100%; max-height: 100%; object-fit: contain; }
+.card-web { padding: 0; }
+.card-web iframe { width: 100%; height: 100%; border: 0; background: #000; }
+
+.card svg { width: 100%; height: 100%; fill: none; stroke: var(--holo-dim); stroke-width: 0.5; }
+.radar .sweep, .globe .spin { transform-origin: 50px 50px; animation: spin 4s linear infinite; }
+.radar .sweep path { fill: rgba(79, 227, 255, 0.22); stroke: none; }
+.radar .blip { fill: var(--hot); stroke: none; animation: blink 4s linear infinite; }
+@keyframes blink { 0%, 100% { opacity: 0.1; } 10% { opacity: 1; } }
+.globe .spin { animation: none; }
+.globe .mer { animation: squish 6.3s linear infinite; transform-origin: 50px 50px; }
+@keyframes squish { 0% { transform: scaleX(1); } 50% { transform: scaleX(0.05); } 100% { transform: scaleX(1); } }
+
+.card-diag { gap: 22px; }
+.bars { flex: 1; display: grid; gap: 8px; }
+.bar { display: grid; grid-template-columns: 110px 1fr 46px; align-items: center; gap: 10px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.15em; }
+.bar b { height: 6px; background: var(--holo-faint); position: relative; }
+.bar em { position: absolute; inset: 0 auto 0 0; background: var(--holo); box-shadow: 0 0 10px var(--holo); transition: width 1.2s ease; }
+.bar code { color: var(--hot); text-align: right; }

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stark Display</title>
+<link rel="stylesheet" href="hud.css">
+<style>
+  #stage { position: fixed; inset: 0; z-index: 1; }
+  #idle { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; z-index: 1; pointer-events: none; transition: opacity 0.4s; }
+  #idle h1 { margin: 0; font-family: var(--mono); font-weight: 400; letter-spacing: 0.4em; font-size: clamp(18px, 3.4vmin, 48px); color: #e9fbff; text-shadow: 0 0 20px var(--holo); text-transform: uppercase; }
+  body.has-cards #idle { opacity: 0; }
+
+  #footer { position: fixed; left: 24px; right: 24px; bottom: 18px; display: flex; justify-content: space-between; z-index: 5; pointer-events: none; }
+  #status::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--hot); margin-right: 10px; vertical-align: 1px; }
+  #status.ok::before { background: #48ff9b; box-shadow: 0 0 8px #48ff9b; }
+
+  /* targeting brackets when the controller points here */
+  #lock { position: fixed; inset: 0; pointer-events: none; z-index: 8; opacity: 0; transition: opacity 0.15s; }
+  #lock i { position: absolute; width: 90px; height: 90px; border: 3px solid var(--hot); transition: all 0.25s cubic-bezier(.2,1.4,.4,1); }
+  #lock i:nth-child(1) { top: 40px; left: 40px; border-right: 0; border-bottom: 0; }
+  #lock i:nth-child(2) { top: 40px; right: 40px; border-left: 0; border-bottom: 0; }
+  #lock i:nth-child(3) { bottom: 40px; left: 40px; border-right: 0; border-top: 0; }
+  #lock i:nth-child(4) { bottom: 40px; right: 40px; border-left: 0; border-top: 0; }
+  #lock .label { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); color: var(--hot); font-size: 14px; }
+  body.targeted #lock { opacity: 1; }
+  body.targeted #lock i:nth-child(1) { top: 16px; left: 16px; }
+  body.targeted #lock i:nth-child(2) { top: 16px; right: 16px; }
+  body.targeted #lock i:nth-child(3) { bottom: 16px; left: 16px; }
+  body.targeted #lock i:nth-child(4) { bottom: 16px; right: 16px; }
+
+  /* possession: full-screen frame + remote cursor */
+  #possess { position: fixed; inset: 0; pointer-events: none; z-index: 9; border: 2px solid var(--holo); box-shadow: inset 0 0 120px rgba(79, 227, 255, 0.25); opacity: 0; transition: opacity 0.3s; }
+  #possess .label { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); background: var(--bg); padding: 4px 14px; font-size: 13px; }
+  body.possessed #possess { opacity: 1; }
+  #cursor { position: fixed; z-index: 10; width: 46px; height: 46px; margin: -23px 0 0 -23px; pointer-events: none; display: none; }
+  #cursor::before, #cursor::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--holo); box-shadow: 0 0 18px var(--holo); }
+  #cursor::after { inset: 17px; background: var(--holo); transition: inset 0.1s; }
+  #cursor.down::before { border-color: var(--hot); box-shadow: 0 0 22px var(--hot); }
+  #cursor.down::after { inset: 12px; background: var(--hot); }
+  body.possessed #cursor { display: block; }
+
+  .card.arrive { animation: arrive 0.55s cubic-bezier(.15,1.3,.4,1); }
+  .card.leave { animation: leave 0.35s ease-in forwards; pointer-events: none; }
+  @keyframes arrive { from { transform: translate(-50%, -50%) scale(0.2) rotateX(70deg); opacity: 0; filter: brightness(3); } }
+  @keyframes leave { to { transform: translate(-50%, -50%) scale(0.1); opacity: 0; filter: brightness(3); } }
+
+  #setup { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(2, 7, 12, 0.9); }
+  #setup form { width: min(440px, 90vw); display: grid; gap: 14px; }
+  body.setup #setup { display: flex; }
+</style>
+</head>
+<body>
+<div class="hud-bg"></div>
+<div id="idle">
+  <div class="reactor"><i></i><i></i><i></i></div>
+  <h1 id="idle-name">Display</h1>
+  <div class="label muted">Awaiting link — point here to target</div>
+</div>
+<div id="stage"></div>
+<div id="lock"><i></i><i></i><i></i><i></i><div class="label">◢ Target locked ◣</div></div>
+<div id="possess"><div class="label">Remote control active — open palm to release</div></div>
+<div id="cursor"></div>
+<div id="footer"><span class="label" id="status">Linking…</span><span class="label muted" id="name-tag"></span></div>
+
+<div id="setup">
+  <form id="setup-name">
+    <div class="label">Name this display</div>
+    <input class="input" id="setup-input" placeholder="Living Room TV" maxlength="40" autofocus>
+    <button class="btn" type="submit">Bring online</button>
+    <div class="label muted" style="letter-spacing:.1em;text-transform:none">Tip: bookmark this page with <code>?name=…</code> to skip this step.</div>
+  </form>
+</div>
+
+<script type="module" src="display.js"></script>
+</body>
+</html>
