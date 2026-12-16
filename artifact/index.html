@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stark display link</title>
+<meta name="claude:search" content="A holographic, Iron Man style controller for TVs and screens. On a phone you drag a finger to lock onto a screen, long-press to grab its top panel, then drop or flick it onto another screen. Double-tap a screen to take it over and drive it like a touchpad. Other devices that open the page in display mode become live screens; simulated screens let it work on one device.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#02080d;--holo:#4fe3ff;--dim:rgba(79,227,255,.38);--faint:rgba(79,227,255,.13);--hot:#ffb648;--ink:#d4f3ff;--soft:rgba(212,243,255,.62);--f:'Rajdhani','Segoe UI',system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:17px/1.45 var(--f);overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 30%,rgba(79,227,255,.12),transparent 60%),linear-gradient(var(--faint) 1px,transparent 1px) 0 0/48px 48px,linear-gradient(90deg,var(--faint) 1px,transparent 1px) 0 0/48px 48px;opacity:.6}
+.btn{min-height:44px;padding:8px 16px;background:rgba(79,227,255,.07);border:1px solid var(--dim);color:var(--holo);font-weight:600;font-size:16px;cursor:pointer;clip-path:polygon(9px 0,100% 0,100% calc(100% - 9px),calc(100% - 9px) 100%,0 100%,0 9px)}
+.btn:hover{background:rgba(79,227,255,.18)}
+.btn:focus-visible,.input:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.btn.hot{color:var(--hot);border-color:rgba(255,182,72,.55)}
+.btn.on{background:rgba(79,227,255,.26);color:#fff}
+.input{width:100%;min-height:44px;padding:10px 12px;background:rgba(0,0,0,.45);border:1px solid var(--dim);font-size:16px;outline:none}
+.muted{color:var(--soft)}
+[hidden]{display:none!important}
+
+/* reactor */
+.reactor{position:relative;width:180px;height:180px;flex:none}
+.reactor i{position:absolute;inset:0;border-radius:50%;border:2px dashed var(--dim);animation:spin 18s linear infinite}
+.reactor i:nth-child(2){inset:18%;border:6px solid transparent;border-top-color:var(--holo);border-bottom-color:var(--holo);animation-duration:4s;animation-direction:reverse}
+.reactor i:nth-child(3){inset:36%;border:0;background:radial-gradient(circle,#fff 0 18%,var(--holo) 40%,transparent 72%);box-shadow:0 0 50px var(--holo);animation:pulse 2.4s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{50%{opacity:.65;transform:scale(.92)}}
+
+/* ---------- start screen ---------- */
+#start{position:fixed;inset:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom));z-index:2}
+#start h1{margin:0;font-size:clamp(34px,8vw,52px);line-height:1.05;font-weight:700;color:#effcff;text-shadow:0 0 26px var(--holo);text-align:center}
+#start .sub{margin:6px 0 0;text-align:center;max-width:34em}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;width:min(720px,100%)}
+.choice{border:1px solid var(--dim);background:rgba(2,16,24,.7);padding:18px;display:grid;gap:12px;align-content:start}
+.choice h2{margin:0;font-size:22px;color:#effcff}
+.choice p{margin:0;font-size:15px;color:var(--soft)}
+
+/* ---------- a screen (used full-size on a TV, and miniature on the phone) ---------- */
+.screen{position:relative;overflow:hidden;container-type:size;background:radial-gradient(ellipse at 50% 40%,rgba(79,227,255,.10),transparent 65%),#020a10;touch-action:none;user-select:none;-webkit-user-select:none}
+.screen .stage{position:absolute;inset:0}
+.screen .idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4cqmin;pointer-events:none;transition:opacity .4s}
+.screen .idle .reactor{width:30cqmin;height:30cqmin}
+.screen .idle h2{margin:0;font-size:6cqmin;font-weight:600;color:#effcff;text-shadow:0 0 3cqmin var(--holo)}
+.screen .idle p{margin:0;font-size:3.2cqmin;color:var(--soft)}
+.screen.has-cards .idle{opacity:0}
+.lock{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .15s;z-index:50}
+.lock i{position:absolute;width:12cqmin;height:12cqmin;border:.6cqmin solid var(--hot);transition:all .25s cubic-bezier(.2,1.4,.4,1)}
+.lock i:nth-child(1){top:7cqmin;left:7cqmin;border-right:0;border-bottom:0}
+.lock i:nth-child(2){top:7cqmin;right:7cqmin;border-left:0;border-bottom:0}
+.lock i:nth-child(3){bottom:7cqmin;left:7cqmin;border-right:0;border-top:0}
+.lock i:nth-child(4){bottom:7cqmin;right:7cqmin;border-left:0;border-top:0}
+.lock span{position:absolute;top:4cqmin;left:50%;transform:translateX(-50%);color:var(--hot);font-size:3.4cqmin;font-weight:700;white-space:nowrap}
+.screen.targeted .lock{opacity:1}
+.screen.targeted .lock i:nth-child(1){top:2cqmin;left:2cqmin}.screen.targeted .lock i:nth-child(2){top:2cqmin;right:2cqmin}
+.screen.targeted .lock i:nth-child(3){bottom:2cqmin;left:2cqmin}.screen.targeted .lock i:nth-child(4){bottom:2cqmin;right:2cqmin}
+.poss{position:absolute;inset:0;pointer-events:none;z-index:51;border:.4cqmin solid var(--holo);box-shadow:inset 0 0 14cqmin rgba(79,227,255,.25);opacity:0;transition:opacity .3s}
+.poss span{position:absolute;top:2cqmin;left:50%;transform:translateX(-50%);background:var(--bg);padding:.4cqmin 2cqmin;font-size:3cqmin;font-weight:600;color:var(--holo);white-space:nowrap}
+.screen.possessed .poss{opacity:1}
+.cur{position:absolute;z-index:52;width:6cqmin;height:6cqmin;margin:-3cqmin 0 0 -3cqmin;pointer-events:none;display:none;border-radius:50%;border:.35cqmin solid var(--holo);box-shadow:0 0 2cqmin var(--holo)}
+.cur::after{content:'';position:absolute;inset:30%;border-radius:50%;background:var(--holo)}
+.cur.down{border-color:var(--hot);box-shadow:0 0 3cqmin var(--hot)}.cur.down::after{inset:20%;background:var(--hot)}
+.screen.possessed .cur.show{display:block}
+
+.card{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;background:linear-gradient(160deg,rgba(10,42,60,.8),rgba(2,14,22,.88));border:1px solid var(--dim);box-shadow:0 0 5cqmin rgba(79,227,255,.14);clip-path:polygon(2.4cqmin 0,100% 0,100% calc(100% - 2.4cqmin),calc(100% - 2.4cqmin) 100%,0 100%,0 2.4cqmin);container-type:size}
+.card.focus{border-color:var(--hot);box-shadow:0 0 8cqmin rgba(255,182,72,.35)}
+.card.arrive{animation:arrive .55s cubic-bezier(.15,1.3,.4,1)}
+.card.leave{animation:leave .35s ease-in forwards;pointer-events:none}
+@keyframes arrive{from{transform:translate(-50%,-50%) scale(.2);opacity:0;filter:brightness(3)}}
+@keyframes leave{to{transform:translate(-50%,-50%) scale(.1);opacity:0;filter:brightness(3)}}
+.head{display:flex;align-items:center;gap:2cqmin;height:13cqh;min-height:0;padding:0 2.5cqw 0 5cqw;border-bottom:1px solid var(--faint);flex:none}
+.head span{flex:1;font-size:7cqh;font-weight:700;color:var(--holo);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.card.focus .head span{color:var(--hot)}
+.head button{width:8cqh;height:8cqh;min-width:0;padding:0;border:1px solid var(--faint);background:none;color:var(--holo);font-size:5cqh;line-height:1;cursor:pointer}
+.body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:4cqh 4cqw;overflow:hidden}
+.b-clock{flex-direction:column}
+.b-clock b{font-size:min(20cqh,14cqw);font-weight:600;color:#effcff;text-shadow:0 0 3cqh var(--holo);font-variant-numeric:tabular-nums}
+.b-clock small{font-size:min(6cqh,4.4cqw);color:var(--holo);font-weight:600;margin-top:2cqh}
+.b-note p{margin:0;font-size:min(9cqh,6cqw);line-height:1.3;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere}
+.b-link{flex-direction:column;gap:3cqh;text-align:center}
+.b-link b{font-size:min(10cqh,7cqw);color:#effcff;overflow-wrap:anywhere}
+.b-link a{color:var(--hot);font-size:min(6cqh,4cqw);overflow-wrap:anywhere}
+.card svg{width:100%;height:100%;fill:none;stroke:var(--dim);stroke-width:.5}
+.sweep{transform-origin:50px 50px;animation:spin 4s linear infinite}
+.sweep path{fill:rgba(79,227,255,.25);stroke:none}
+.blip{fill:var(--hot);stroke:none;animation:blink 4s linear infinite}
+@keyframes blink{0%,100%{opacity:.1}10%{opacity:1}}
+.mer{transform-origin:50px 50px;animation:squish 6.3s linear infinite}
+@keyframes squish{50%{transform:scaleX(.05)}}
+.b-diag{gap:5cqw}
+.b-diag .reactor{width:32cqh;height:32cqh}
+.bars{flex:1;display:grid;gap:2.4cqh}
+.bar{display:grid;grid-template-columns:38% 1fr 18%;align-items:center;gap:2cqw;font-size:5.6cqh;font-weight:600}
+.bar i{height:1.8cqh;background:var(--faint);position:relative}
+.bar em{position:absolute;inset:0 auto 0 0;background:var(--holo);box-shadow:0 0 1.5cqh var(--holo);transition:width 1.2s}
+.bar code{font:inherit;color:var(--hot);text-align:right}
+
+/* ---------- display mode ---------- */
+#display{position:fixed;inset:0;z-index:2}
+#display .screen{position:absolute;inset:0}
+#dfoot{position:absolute;left:18px;right:18px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;gap:12px;z-index:60;pointer-events:none;font-size:15px;font-weight:600}
+#dfoot a{pointer-events:auto;color:var(--soft)}
+.dot::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--hot);margin-right:8px}
+.dot.ok::before{background:#48ff9b;box-shadow:0 0 8px #48ff9b}
+
+/* ---------- controller mode ---------- */
+#ctl{position:fixed;inset:0;z-index:2;display:grid;grid-template-rows:auto 1fr auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#top{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--faint);background:rgba(2,10,16,.85)}
+#top h1{margin:0;font-size:22px;font-weight:700;color:#effcff;line-height:1}
+#top .grow{flex:1}
+#status{font-size:14px;font-weight:600}
+#pad{position:relative;overflow:hidden;touch-action:none;padding:14px;user-select:none;-webkit-user-select:none}
+#tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:14px;align-content:center;height:100%;overflow-y:auto}
+@media(max-width:700px){#tiles{grid-template-columns:repeat(2,minmax(0,1fr))}#tiles .tile:first-child:nth-last-child(odd){grid-column:1/-1}}
+#pad.possessing #hint{display:none}
+.tile{position:relative;display:grid;gap:6px;padding:8px;border:1px solid var(--dim);background:rgba(2,16,24,.6);transition:border-color .15s,box-shadow .15s,transform .15s}
+.tile.aim{border-color:var(--hot);box-shadow:0 0 24px rgba(255,182,72,.35);transform:scale(1.02)}
+.tile.src{opacity:.6}
+.tile .mini{aspect-ratio:16/9;position:relative;overflow:hidden;background:#01060a}
+.tile .mini .screen{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0;pointer-events:none}
+.tile .cap{display:flex;justify-content:space-between;gap:8px;font-size:15px;font-weight:600}
+.tile .cap span:last-child{color:var(--soft);white-space:nowrap}
+.remote{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:10px;font-size:14px}
+.remote b{color:var(--hot);font-size:15px}
+.remote small{color:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chips span{border:1px solid var(--faint);padding:0 6px;font-size:12px;color:var(--holo)}
+#ghost{position:absolute;z-index:20;pointer-events:none;width:150px;padding:10px 12px;border:1px solid var(--hot);background:rgba(10,42,60,.92);box-shadow:0 0 26px rgba(255,182,72,.4);transform:translate(-50%,-115%);font-weight:600;font-size:15px}
+#ghost small{display:block;color:var(--soft);font-weight:500;font-size:13px}
+#reticle{position:absolute;z-index:19;pointer-events:none;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:2px solid var(--holo);box-shadow:0 0 16px var(--holo)}
+#reticle svg{position:absolute;inset:-6px;width:76px;height:76px;transform:rotate(-90deg)}
+#reticle circle{fill:none;stroke:var(--hot);stroke-width:4;stroke-dasharray:226;stroke-dashoffset:226}
+#reticle.charge circle{transition:stroke-dashoffset .3s linear;stroke-dashoffset:0}
+#reticle.hold{border-color:var(--hot);box-shadow:0 0 20px var(--hot);transform:scale(.7)}
+#hint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:21;pointer-events:none;padding:6px 14px;background:rgba(2,8,13,.85);border:1px solid var(--faint);font-weight:600;font-size:15px;white-space:nowrap;max-width:calc(100% - 28px);overflow:hidden;text-overflow:ellipsis}
+
+/* possession view */
+#possView{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;gap:10px;padding:14px;background:rgba(2,8,13,.96)}
+#possView header{display:flex;align-items:center;gap:10px}
+#possView header b{flex:1;font-size:18px;color:var(--holo)}
+#possWrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+#possBox{position:relative;aspect-ratio:16/9;width:100%;max-height:100%;border:1px solid var(--holo);box-shadow:0 0 30px rgba(79,227,255,.25);overflow:hidden;touch-action:none}
+#possBox .screen{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+#trackpad{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--soft);font-weight:600;background:linear-gradient(var(--faint) 1px,transparent 1px) 0 0/10% 10%,linear-gradient(90deg,var(--faint) 1px,transparent 1px) 0 0/10% 10%}
+#tpdot{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid var(--holo);pointer-events:none}
+#tpdot.down{border-color:var(--hot);background:rgba(255,182,72,.3)}
+#possView p{margin:0;font-size:14px;text-align:center}
+
+#dock{border-top:1px solid var(--faint);background:rgba(2,10,16,.9);padding:10px 14px}
+#dock summary{cursor:pointer;font-weight:700;color:var(--holo);min-height:32px;display:flex;align-items:center;gap:8px}
+#dock .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#dock .row>*{flex:1 1 140px}
+#dock ul{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px;font-size:15px}
+#dock ul b{color:var(--hot)}
+#dock .small{font-size:14px;margin:10px 0 0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<section id="start" hidden>
+  <div class="reactor"><i></i><i></i><i></i></div>
+  <div>
+    <h1>Stark display link</h1>
+    <p class="sub muted">Lock onto a screen, grab what's on it and throw it to another one, or take a screen over and drive it with your hand.</p>
+  </div>
+  <div class="choices">
+    <div class="choice">
+      <h2>This phone is the controller</h2>
+      <p>Works on its own with three simulated screens. Real screens show up as soon as another device opens this page as a display.</p>
+      <button class="btn hot" id="goCtl">Open controller</button>
+    </div>
+    <form class="choice" id="goDisp">
+      <h2>This device is a screen</h2>
+      <p>Open this page on a TV, laptop or tablet, give it a name and leave it showing. Your phone will find it.</p>
+      <input class="input" id="dname" placeholder="Living room TV" maxlength="30" required aria-label="Screen name">
+      <button class="btn">Bring screen online</button>
+    </form>
+  </div>
+</section>
+
+<section id="display" hidden>
+  <div id="dscreen"></div>
+  <div id="dfoot"><span class="dot" id="dstat">Connecting…</span><span><a href="#" id="dback">Switch mode</a></span></div>
+</section>
+
+<section id="ctl" hidden>
+  <div id="top">
+    <h1>Display link</h1>
+    <span class="grow"></span>
+    <span class="dot" id="status">Simulated</span>
+    <button class="btn" id="back" aria-label="Switch mode" style="min-width:44px;padding:8px 12px">⇄</button>
+  </div>
+  <div id="pad">
+    <div id="tiles"></div>
+    <div id="reticle" hidden><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="36"/></svg></div>
+    <div id="ghost" hidden></div>
+    <div id="hint">Drag your finger onto a screen</div>
+    <div id="possView" hidden>
+      <header><b id="possName"></b><button class="btn hot" id="release">✋ Release</button></header>
+      <div id="possWrap"><div id="possBox"><div id="trackpad" hidden>This box is the screen.<br>Drag to move the cursor · tap to click · press and hold, then drag to move a panel.</div><div id="tpdot" hidden></div></div></div>
+      <p class="muted" id="possHelp"></p>
+    </div>
+  </div>
+  <details id="dock">
+    <summary>Gestures and beam content</summary>
+    <ul>
+      <li><b>Point:</b> drag your finger onto a screen to lock it.</li>
+      <li><b>Grab:</b> hold still on it for a moment, then drag the panel and let go on another screen.</li>
+      <li><b>Throw:</b> while holding a panel, flick toward a screen and let go.</li>
+      <li><b>Possess:</b> double-tap a screen to take it over. Press Release to let it go.</li>
+    </ul>
+    <div class="row">
+      <textarea class="input" id="compose" rows="2" maxlength="1500" placeholder="Text or a link to beam to the locked screen" aria-label="Content to beam"></textarea>
+    </div>
+    <div class="row">
+      <button class="btn hot" id="beam">Beam to locked screen</button>
+      <button class="btn" id="demo">Beam a demo panel</button>
+      <button class="btn" id="simTog">Simulated screens: on</button>
+    </div>
+    <p class="small muted">To add a real screen, open this same page on a TV or laptop signed into your account and choose “This device is a screen”.</p>
+  </details>
+</section>
+
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2, 10);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+
+/* ---------------- sound ---------------- */
+let actx;
+function blip(kind) {
+  try {
+    actx ||= new AudioContext();
+    const [f, d] = { lock: [880, .05], grab: [520, .09], drop: [1320, .12], possess: [220, .35], release: [660, .2], click: [1600, .03] }[kind] || [700, .05];
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = kind === 'possess' ? 'sawtooth' : 'sine';
+    o.frequency.setValueAtTime(f, t);
+    if (kind === 'possess') o.frequency.exponentialRampToValueAtTime(880, t + d);
+    if (kind === 'drop') o.frequency.exponentialRampToValueAtTime(440, t + d);
+    g.gain.setValueAtTime(.06, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(t + d);
+  } catch {}
+}
+
+/* ---------------- panels ---------------- */
+const PRESETS = [
+  { type: 'clock', title: 'Chrono' },
+  { type: 'radar', title: 'Perimeter scan' },
+  { type: 'diag', title: 'Arc reactor diagnostics' },
+  { type: 'globe', title: 'Global net' },
+];
+const makeCard = p => ({ id: uid(), x: .5, y: .5, w: .46, h: .5, ...p });
+function cardFromText(t) {
+  t = t.trim();
+  if (!t) return null;
+  if (/^https:\/\/\S+$/i.test(t)) {
+    let host = t; try { host = new URL(t).hostname; } catch {}
+    return makeCard({ type: 'link', title: 'Link', data: { url: t, host } });
+  }
+  return makeCard({ type: 'note', title: 'Memo', data: { text: t.slice(0, 1500) } });
+}
+/** Clean a card that arrived from another device: only known fields, as plain values. */
+function sanitize(c) {
+  if (!c || typeof c !== 'object') return null;
+  const types = ['clock', 'radar', 'diag', 'globe', 'note', 'link'];
+  if (!types.includes(c.type)) return null;
+  const num = (v, d) => Number.isFinite(v) ? clamp(v, 0, 1) : d;
+  const out = { id: String(c.id || uid()).slice(0, 20), type: c.type, title: String(c.title || c.type).slice(0, 40), x: num(c.x, .5), y: num(c.y, .5), w: num(c.w, .46) || .46, h: num(c.h, .5) || .5 };
+  if (c.type === 'note') out.data = { text: String(c.data?.text || '').slice(0, 1500) };
+  if (c.type === 'link') {
+    const url = String(c.data?.url || '');
+    if (!/^https:\/\//i.test(url)) return null;
+    out.data = { url: url.slice(0, 800), host: String(c.data?.host || '').slice(0, 80) };
+  }
+  return out;
+}
+
+function cardBody(c) {
+  const el = document.createElement('div');
+  el.className = `body b-${c.type}`;
+  let timer = null;
+  if (c.type === 'clock') {
+    el.innerHTML = '<b></b><small></small>';
+    const tick = () => {
+      const d = new Date();
+      el.firstChild.textContent = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      el.lastChild.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    };
+    tick(); timer = setInterval(tick, 1000);
+  } else if (c.type === 'radar') {
+    const blips = Array.from({ length: 6 }, () => {
+      const a = Math.random() * 6.28, r = 15 + Math.random() * 30;
+      return `<circle class="blip" cx="${(50 + Math.cos(a) * r).toFixed(1)}" cy="${(50 + Math.sin(a) * r).toFixed(1)}" r="1.5" style="animation-delay:${(-Math.random() * 4).toFixed(2)}s"/>`;
+    }).join('');
+    el.innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/><circle cx="50" cy="50" r="32"/><circle cx="50" cy="50" r="18"/><line x1="4" y1="50" x2="96" y2="50"/><line x1="50" y1="4" x2="50" y2="96"/><g class="sweep"><path d="M50 50 L50 4 A46 46 0 0 1 82.5 17.5 Z"/></g>${blips}</svg>`;
+  } else if (c.type === 'globe') {
+    const mers = Array.from({ length: 7 }, (_, i) => `<ellipse class="mer" cx="50" cy="50" rx="${6 + i * 7}" ry="44" style="animation-delay:${-i * .9}s"/>`).join('');
+    el.innerHTML = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><ellipse cx="50" cy="50" rx="44" ry="14"/><ellipse cx="50" cy="30" rx="36" ry="9"/><ellipse cx="50" cy="70" rx="36" ry="9"/>${mers}</svg>`;
+  } else if (c.type === 'diag') {
+    const rows = ['Output', 'Palladium', 'Thrust', 'Shield', 'Coolant', 'Uplink'];
+    el.innerHTML = `<div class="reactor"><i></i><i></i><i></i></div><div class="bars">${rows.map(r => `<div class="bar"><span>${r}</span><i><em></em></i><code></code></div>`).join('')}</div>`;
+    const upd = () => el.querySelectorAll('.bar').forEach(b => {
+      const v = 40 + Math.random() * 60;
+      b.querySelector('em').style.width = v + '%';
+      b.querySelector('code').textContent = v.toFixed(0) + '%';
+    });
+    upd(); timer = setInterval(upd, 1400);
+  } else if (c.type === 'note') {
+    el.innerHTML = '<p></p>';
+    el.firstChild.textContent = c.data.text;
+  } else if (c.type === 'link') {
+    el.innerHTML = '<b></b><a target="_blank" rel="noopener noreferrer">Open link</a>';
+    el.firstChild.textContent = c.data.host || c.data.url;
+    el.lastChild.href = c.data.url;
+  }
+  return { el, dispose: () => clearInterval(timer) };
+}
+
+/* ---------------- Screen: a set of panels on a surface ----------------
+   Full-size on a TV in display mode, or a miniature simulated screen
+   inside the controller. Handles its own touch/mouse input and a remote
+   cursor driven by a controller that has possessed it. */
+class Screen {
+  constructor(root, name, key, onChange) {
+    this.root = root; this.name = name; this.key = key; this.onChange = onChange;
+    root.classList.add('screen');
+    root.innerHTML = `<div class="idle"><div class="reactor"><i></i><i></i><i></i></div><h2></h2><p>Lock on from the controller</p></div><div class="stage"></div><div class="lock"><i></i><i></i><i></i><i></i><span>Target locked</span></div><div class="poss"><span>Remote control active</span></div><div class="cur"></div>`;
+    $('h2', root).textContent = name;
+    this.stage = $('.stage', root);
+    this.curEl = $('.cur', root);
+    this.live = new Map();
+    this.press = null;
+    this.wasDown = false;
+    const saved = store.get(key, null);
+    this.cards = Array.isArray(saved) ? saved.map(sanitize).filter(Boolean) : null;
+    if (!this.cards) {
+      const h = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+      this.cards = [makeCard(PRESETS[h % PRESETS.length])];
+    }
+    root.addEventListener('pointerdown', e => {
+      if (e.target.closest('a')) return;
+      root.setPointerCapture(e.pointerId);
+      this.down(e.clientX, e.clientY);
+    });
+    root.addEventListener('pointermove', e => this.move(e.clientX, e.clientY));
+    root.addEventListener('pointerup', () => this.up());
+    root.addEventListener('pointercancel', () => this.up());
+    this.render();
+  }
+  summary() { return this.cards.slice(-10).map(c => ({ id: c.id, type: c.type, title: c.title })); }
+  changed() { store.set(this.key, this.cards); this.render(); this.onChange?.(this); }
+  render() {
+    this.root.classList.toggle('has-cards', this.cards.length > 0);
+    const keep = new Set(this.cards.map(c => c.id));
+    for (const [id, v] of this.live) if (!keep.has(id)) { v.dispose(); v.el.remove(); this.live.delete(id); }
+    this.cards.forEach((c, i) => {
+      let v = this.live.get(c.id);
+      if (!v) {
+        const el = document.createElement('div');
+        el.className = 'card';
+        el.dataset.id = c.id;
+        el.innerHTML = '<div class="head"><span></span><button data-act="max" aria-label="Maximise">⤢</button><button data-act="close" aria-label="Dismiss">✕</button></div>';
+        $('span', el).textContent = c.title;
+        const b = cardBody(c);
+        el.append(b.el);
+        this.stage.append(el);
+        v = { el, dispose: b.dispose };
+        this.live.set(c.id, v);
+        if (c.arrive) { el.classList.add('arrive'); el.addEventListener('animationend', () => el.classList.remove('arrive'), { once: true }); delete c.arrive; }
+      }
+      const s = v.el.style, m = c.max;
+      s.left = (m ? 50 : c.x * 100) + '%'; s.top = (m ? 50 : c.y * 100) + '%';
+      s.width = (m ? 96 : c.w * 100) + '%'; s.height = (m ? 90 : c.h * 100) + '%';
+      s.zIndex = i + 1;
+    });
+  }
+  target(on) {
+    this.root.classList.toggle('targeted', on);
+    for (const v of this.live.values()) v.el.classList.remove('focus');
+    const t = this.cards.at(-1);
+    if (on && t) this.live.get(t.id)?.el.classList.add('focus');
+  }
+  possess(on) {
+    this.root.classList.toggle('possessed', on);
+    if (!on) { if (this.press) this.up(); this.wasDown = false; this.curEl.classList.remove('show', 'down'); }
+  }
+  /** Remove and return the top panel (a grab). */
+  take() {
+    const c = this.cards.at(-1);
+    if (!c) return null;
+    this.cards.pop();
+    const v = this.live.get(c.id);
+    if (v) { this.live.delete(c.id); v.el.classList.add('leave'); setTimeout(() => { v.dispose(); v.el.remove(); }, 400); }
+    this.changed();
+    blip('grab');
+    const { arrive, max, ...plain } = c;
+    return plain;
+  }
+  /** Receive a panel (a drop or a beam). */
+  put(card, from) {
+    const c = sanitize(card);
+    if (!c) return;
+    c.arrive = true;
+    c.x = from === 'left' ? .3 : from === 'right' ? .7 : .5; c.y = .5;
+    for (let i = 0; i < 6 && this.cards.some(k => Math.hypot(k.x - c.x, k.y - c.y) < .04); i++) { c.x = clamp(c.x + .05, .25, .75); c.y = clamp(c.y + .06, .28, .72); }
+    this.cards = this.cards.filter(k => k.id !== c.id).concat(c);
+    this.changed();
+    blip('drop');
+  }
+  frac(cx, cy) { const r = this.root.getBoundingClientRect(); return [(cx - r.left) / r.width, (cy - r.top) / r.height]; }
+  down(cx, cy) {
+    const el = document.elementFromPoint(cx, cy);
+    if (!el || !this.root.contains(el)) { this.press = null; return; }
+    const cardEl = el.closest('.card'), btn = el.closest('button');
+    const c = cardEl && this.cards.find(k => k.id === cardEl.dataset.id);
+    const [fx, fy] = this.frac(cx, cy);
+    this.press = { cx, cy, btn, card: c, moved: false, ox: c ? c.x - fx : 0, oy: c ? c.y - fy : 0 };
+    if (c) { this.cards = this.cards.filter(k => k !== c).concat(c); this.render(); }
+  }
+  move(cx, cy) {
+    const p = this.press;
+    if (!p) return;
+    if (Math.hypot(cx - p.cx, cy - p.cy) > 10) p.moved = true;
+    if (p.card && p.moved && !p.btn) {
+      const [fx, fy] = this.frac(cx, cy), c = p.card;
+      c.max = false;
+      c.x = clamp(fx + p.ox, c.w * .2, 1 - c.w * .2);
+      c.y = clamp(fy + p.oy, c.h * .2, 1 - c.h * .2);
+      this.render();
+    }
+  }
+  up() {
+    const p = this.press;
+    if (!p) return;
+    this.press = null;
+    if (p.btn && !p.moved && p.card) {
+      blip('click');
+      if (p.btn.dataset.act === 'close') this.cards = this.cards.filter(k => k !== p.card);
+      if (p.btn.dataset.act === 'max') p.card.max = !p.card.max;
+    }
+    this.changed();
+  }
+  /** Cursor from a controller that possesses this screen (fractions). */
+  cursor(x, y, down) {
+    const r = this.root.getBoundingClientRect();
+    const cx = r.left + x * r.width, cy = r.top + y * r.height;
+    this.curEl.style.left = x * 100 + '%'; this.curEl.style.top = y * 100 + '%';
+    this.curEl.classList.add('show');
+    this.curEl.classList.toggle('down', down);
+    if (down && !this.wasDown) this.down(cx, cy);
+    else if (down) this.move(cx, cy);
+    else if (this.wasDown) this.up();
+    this.wasDown = down;
+  }
+}
+
+/* ---------------- shared room (live link between devices) ---------------- */
+let room = null, me = null;
+const roomReady = (async () => {
+  try { room = await window.claude?.use?.('room'); } catch { room = null; }
+  return room;
+})();
+
+/* ---------------- modes ---------------- */
+let mode = null;
+function show(m) {
+  for (const id of ['start', 'display', 'ctl']) $('#' + id).hidden = id !== m;
+}
+function goStart() { store.set('sdl-mode', null); mode = null; show('start'); }
+
+$('#goCtl').onclick = () => { store.set('sdl-mode', 'ctl'); location.hash = 'controller'; startCtl(); };
+$('#goDisp').onsubmit = e => {
+  e.preventDefault();
+  const n = $('#dname').value.trim();
+  if (!n) return;
+  store.set('sdl-name', n); store.set('sdl-mode', 'display'); location.hash = 'display';
+  startDisplay();
+};
+$('#dname').value = store.get('sdl-name', '');
+
+/* ================= DISPLAY MODE ================= */
+let dScreen = null;
+function startDisplay() {
+  if (mode === 'display') return;
+  mode = 'display'; show('display');
+  const name = store.get('sdl-name', '') || 'Screen';
+  document.title = name + ' · Stark display link';
+  dScreen = new Screen($('#dscreen'), name, 'sdl-cards-' + name, announce);
+  $('#dback').onclick = e => { e.preventDefault(); location.hash = ''; location.reload(); };
+  const stat = $('#dstat');
+  stat.textContent = 'Connecting…';
+  roomReady.then(r => {
+    if (!r) { stat.textContent = 'Can’t reach other devices here. Open this page from claude.ai while signed in.'; return; }
+    r.onConnection(ok => { stat.textContent = ok ? `${name} · online` : 'Reconnecting…'; stat.classList.toggle('ok', ok); });
+    r.onPeers(ch => {
+      for (const p of ch.peers) if (p.sameTab) me = p.peer;
+      if (ch.joined.length) announce();
+      applyControllers(ch.peers);
+    });
+    r.on('grab', m => {
+      if (m.data?.to !== me) return;
+      const card = dScreen.take();
+      r.emit('grabbed', { to: m.peer, req: String(m.data.req || ''), card }).catch(() => {});
+    });
+    r.on('put', m => { if (m.data?.to === me) dScreen.put(m.data.card, m.data.from); });
+    announce();
+  });
+}
+function announce() {
+  room?.presence({ role: 'display', name: dScreen.name.slice(0, 30), cards: dScreen.summary() }).catch(() => {});
+}
+let lastCur = null;
+function applyControllers(peers) {
+  const ctls = peers.filter(p => p.presence?.role === 'ctl');
+  dScreen.target(ctls.some(p => p.presence.aim === me));
+  const owner = ctls.find(p => p.presence.poss === me);
+  const was = dScreen.root.classList.contains('possessed');
+  if (!!owner !== was) { dScreen.possess(!!owner); blip(owner ? 'possess' : 'release'); }
+  const cur = owner?.presence.cur;
+  if (owner && cur && cur !== lastCur && Number.isFinite(cur.x) && Number.isFinite(cur.y)) {
+    dScreen.cursor(clamp(cur.x, 0, 1), clamp(cur.y, 0, 1), !!cur.down);
+  }
+  lastCur = cur || null;
+}
+
+/* ================= CONTROLLER MODE ================= */
+const SIM_NAMES = ['Main screen', 'Workbench', 'Wall display'];
+const sims = new Map();      // id -> Screen (simulated, on this phone)
+let simOn = store.get('sdl-sim', true);
+let remotes = new Map();     // peer -> {name, cards}
+let aim = null, lastAim = null, possessed = null;
+const pending = new Map();   // grab req -> {cb, t}
+
+function startCtl() {
+  if (mode === 'ctl') return;
+  mode = 'ctl'; show('ctl');
+  buildTiles();
+  roomReady.then(r => {
+    const st = $('#status');
+    if (!r) { st.textContent = 'Simulated only'; return; }
+    r.onConnection(ok => { st.classList.toggle('ok', ok); st.textContent = ok ? 'Linked' : 'Reconnecting…'; });
+    r.onPeers(ch => {
+      const next = new Map();
+      for (const p of ch.peers) {
+        if (p.sameTab) me = p.peer;
+        const pr = p.presence;
+        if (pr?.role === 'display' && !p.sameTab) {
+          next.set(p.peer, { name: String(pr.name || 'Screen').slice(0, 30), cards: Array.isArray(pr.cards) ? pr.cards.slice(0, 10) : [] });
+        }
+      }
+      const changedSet = [...next.keys()].join() !== [...remotes.keys()].join();
+      remotes = next;
+      if (changedSet) buildTiles(); else updateRemoteTiles();
+      if (possessed && !sims.has(possessed) && !remotes.has(possessed)) endPossess();
+    });
+    r.on('grabbed', m => {
+      if (m.data?.to !== me) return;
+      const p = pending.get(m.data.req);
+      pending.delete(m.data.req);
+      const card = sanitize(m.data.card);
+      if (p) p.cb(card);
+      else if (card) putTo(m.peer, card); // too late: give it back
+    });
+    publish();
+  });
+}
+
+function publish() {
+  room?.presence({ role: 'ctl', aim: aim && !sims.has(aim) ? aim : null, poss: possessed && !sims.has(possessed) ? possessed : null }).catch(() => {});
+}
+
+/* ----- tiles (the room map) ----- */
+function screenIds() { return [...(simOn ? sims.keys() : []), ...remotes.keys()]; }
+function buildTiles() {
+  const box = $('#tiles');
+  if (simOn && !sims.size) {
+    SIM_NAMES.forEach((n, i) => {
+      const el = document.createElement('div');
+      sims.set('sim' + i, new Screen(el, n, 'sdl-sim-' + i, updateSimTile));
+    });
+  }
+  box.innerHTML = '';
+  for (const id of screenIds()) {
+    const t = document.createElement('div');
+    t.className = 'tile';
+    t.dataset.id = id;
+    t.innerHTML = '<div class="mini"></div><div class="cap"><span></span><span></span></div>';
+    const mini = $('.mini', t);
+    if (sims.has(id)) mini.append(sims.get(id).root);
+    else mini.innerHTML = '<div class="remote"><b>Live screen</b><div class="chips"></div><small></small></div>';
+    box.append(t);
+  }
+  if (!screenIds().length) box.innerHTML = '<p class="muted" style="grid-column:1/-1">No screens yet. Turn simulated screens on below, or open this page on a TV and choose “This device is a screen”.</p>';
+  fitMinis();
+  for (const id of sims.keys()) updateSimTile(sims.get(id));
+  updateRemoteTiles();
+}
+const fitObs = new ResizeObserver(() => fitMinis());
+fitObs.observe(document.body);
+function fitMinis() {
+  for (const m of document.querySelectorAll('.tile .mini')) {
+    const s = $('.screen', m);
+    if (s) s.style.transform = `scale(${m.clientWidth / 1280})`;
+  }
+  const pb = $('#possBox'), ps = $('.screen', pb);
+  if (ps) ps.style.transform = `scale(${pb.clientWidth / 1280})`;
+}
+function tileOf(id) { return document.querySelector(`.tile[data-id="${CSS.escape(id)}"]`); }
+function nameOf(id) { return sims.get(id)?.name || remotes.get(id)?.name || 'Screen'; }
+function countOf(id) { return sims.has(id) ? sims.get(id).cards.length : remotes.get(id)?.cards.length ?? 0; }
+function setCap(id) {
+  const t = tileOf(id);
+  if (!t) return;
+  const [a, b] = t.querySelectorAll('.cap span');
+  a.textContent = nameOf(id) + (sims.has(id) ? '' : ' ●');
+  const n = countOf(id);
+  b.textContent = n + (n === 1 ? ' panel' : ' panels');
+}
+function updateSimTile(s) { for (const [id, v] of sims) if (v === s) setCap(id); }
+function updateRemoteTiles() {
+  for (const [id, r] of remotes) {
+    const t = tileOf(id);
+    if (!t) continue;
+    setCap(id);
+    const chips = $('.chips', t);
+    chips.innerHTML = r.cards.slice().reverse().map(c => `<span>${esc(c.title || c.type)}</span>`).join('');
+    $('small', t).textContent = r.cards.length ? 'Top panel: ' + (r.cards.at(-1).title || '') : 'Empty';
+  }
+}
+
+/* ----- commands, routed to a simulated screen or over the room ----- */
+function aimAt(id) {
+  if (id === aim) return;
+  if (aim && sims.has(aim)) sims.get(aim).target(false);
+  tileOf(aim || '')?.classList.remove('aim');
+  aim = id;
+  if (id) { lastAim = id; tileOf(id)?.classList.add('aim'); if (sims.has(id)) sims.get(id).target(true); blip('lock'); }
+  publish();
+}
+function grabFrom(id, cb) {
+  if (sims.has(id)) return cb(sims.get(id).take());
+  if (!room) return cb(null);
+  const req = uid();
+  pending.set(req, { cb });
+  setTimeout(() => { if (pending.has(req)) { pending.delete(req); cb(null); } }, 2500);
+  room.emit('grab', { to: id, req }).catch(() => { pending.delete(req); cb(null); });
+}
+function putTo(id, card, from) {
+  if (sims.has(id)) return sims.get(id).put(card, from);
+  room?.emit('put', { to: id, card, from }).catch(() => {});
+}
+
+/* ----- the pad: finger = hand ----- */
+const pad = $('#pad'), ret = $('#reticle'), ghost = $('#ghost'), hintEl = $('#hint');
+let touch = null;          // active finger
+let held = null;           // {card, source} or {waiting:true, source}
+let lastTap = { id: null, t: 0 };
+const trail = [];
+function hint(t) { hintEl.textContent = t; }
+function tileAt(x, y) { return document.elementFromPoint(x, y)?.closest('.tile')?.dataset.id || null; }
+function padXY(e) { const r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+pad.addEventListener('pointerdown', e => {
+  if (possessed || e.target.closest('#possView')) return;
+  pad.setPointerCapture(e.pointerId);
+  const id = tileAt(e.clientX, e.clientY);
+  touch = { x0: e.clientX, y0: e.clientY, t0: performance.now(), id0: id, moved: false };
+  trail.length = 0;
+  moveRet(e);
+  ret.hidden = false;
+  aimAt(id);
+  if (id) {
+    ret.classList.add('charge');
+    hint('Hold still to grab · double-tap to take over');
+    touch.timer = setTimeout(() => startGrab(), 380);
+  } else hint('Drag onto a screen to lock it');
+});
+pad.addEventListener('pointermove', e => {
+  if (!touch) return;
+  moveRet(e);
+  trail.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+  while (trail.length > 2 && performance.now() - trail[0].t > 110) trail.shift();
+  if (Math.hypot(e.clientX - touch.x0, e.clientY - touch.y0) > 12 && !touch.moved) {
+    touch.moved = true;
+    clearTimeout(touch.timer);
+    ret.classList.remove('charge');
+  }
+  const id = tileAt(e.clientX, e.clientY);
+  if (held) {
+    aimAt(id && id !== held.source ? id : (id || null));
+    hint(id && id !== held.source ? `Release to drop on ${nameOf(id)}` : 'Drag to a screen, or flick toward one');
+  } else {
+    aimAt(id);
+    // Pausing on a new screen after moving also arms a grab.
+    if (touch.moved && id !== touch.armed) {
+      clearTimeout(touch.timer);
+      touch.armed = id;
+      ret.classList.remove('charge');
+      if (id) {
+        void ret.offsetWidth;
+        ret.classList.add('charge');
+        touch.timer = setTimeout(() => startGrab(), 450);
+      }
+    }
+    hint(id ? `${nameOf(id)} locked · hold still to grab` : 'Drag onto a screen to lock it');
+  }
+});
+// Moving resets the pause timer so only a still finger grabs.
+pad.addEventListener('pointermove', e => {
+  if (!touch || held || !touch.moved || !touch.armed) return;
+  const last = trail.at(-2);
+  if (last && Math.hypot(e.clientX - last.x, e.clientY - last.y) > 3) {
+    clearTimeout(touch.timer);
+    ret.classList.remove('charge'); void ret.offsetWidth; ret.classList.add('charge');
+    touch.timer = setTimeout(() => startGrab(), 450);
+  }
+});
+
+function moveRet(e) {
+  const [x, y] = padXY(e);
+  ret.style.left = x + 'px'; ret.style.top = y + 'px';
+  ghost.style.left = x + 'px'; ghost.style.top = y + 'px';
+}
+
+function startGrab() {
+  if (!touch || held || !aim) return;
+  const source = aim;
+  held = { waiting: true, source };
+  ret.classList.add('hold');
+  tileOf(source)?.classList.add('src');
+  hint('Grabbing…');
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
+  grabFrom(source, card => {
+    if (!held || held.source !== source) {
+      // Finger already lifted: deliver to where it was released.
+      if (card) putTo(lateDrop?.to || source, card, lateDrop?.from);
+      lateDrop = null;
+      return;
+    }
+    if (!card) { held = null; endHoldVisuals(); hint('Nothing to grab on that screen'); return; }
+    held = { card, source };
+    ghost.innerHTML = '';
+    const b = document.createElement('b'); b.textContent = card.title;
+    const s = document.createElement('small'); s.textContent = 'from ' + nameOf(source);
+    ghost.append(b, s);
+    ghost.hidden = false;
+    blip('grab');
+    hint('Drag to a screen, or flick toward one');
+  });
+}
+let lateDrop = null;
+function endHoldVisuals() {
+  ret.classList.remove('hold', 'charge');
+  ghost.hidden = true;
+  document.querySelectorAll('.tile.src').forEach(t => t.classList.remove('src'));
+}
+
+function flickTarget(x, y, source) {
+  if (trail.length < 2) return null;
+  const a = trail[0], b = trail.at(-1);
+  const dt = Math.max(16, b.t - a.t);
+  const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt, sp = Math.hypot(vx, vy);
+  if (sp < .55) return null; // px per ms
+  let best = null, score = .72;
+  for (const id of screenIds()) {
+    if (id === source) continue;
+    const r = tileOf(id)?.getBoundingClientRect();
+    if (!r) continue;
+    const dx = r.left + r.width / 2 - x, dy = r.top + r.height / 2 - y, d = Math.hypot(dx, dy) || 1;
+    const s = (dx * vx + dy * vy) / (d * sp) - d / 4000;
+    if (s > score) { score = s; best = id; }
+  }
+  return best ? { id: best, from: vx > 0 ? 'left' : 'right' } : null;
+}
+
+function finish(e) {
+  if (!touch) return;
+  clearTimeout(touch.timer);
+  const now = performance.now();
+  const under = tileAt(e.clientX, e.clientY);
+  if (held) {
+    const fl = flickTarget(e.clientX, e.clientY, held.source);
+    const to = fl?.id || under || held.source;
+    if (held.card) putTo(to, held.card, fl?.from);
+    else lateDrop = { to, from: fl?.from }; // grab reply still on its way
+    if (fl) hint(`Thrown to ${nameOf(fl.id)}`); else hint(to === held.source ? 'Put back' : `Dropped on ${nameOf(to)}`);
+    held = null;
+    endHoldVisuals();
+  } else if (!touch.moved && now - touch.t0 < 300 && under) {
+    if (lastTap.id === under && now - lastTap.t < 380) { lastTap = { id: null, t: 0 }; startPossess(under); }
+    else lastTap = { id: under, t: now };
+    hint(`${nameOf(under)} locked`);
+  } else hint('Drag your finger onto a screen');
+  touch = null;
+  ret.hidden = true;
+  ret.classList.remove('charge');
+  setTimeout(() => { if (!touch && !possessed) aimAt(null); }, 500);
+}
+pad.addEventListener('pointerup', finish);
+pad.addEventListener('pointercancel', finish);
+
+/* ----- possession ----- */
+const possBox = $('#possBox'), tp = $('#trackpad'), tpdot = $('#tpdot');
+let simHome = null;
+function startPossess(id) {
+  aimAt(null);
+  possessed = id;
+  $('#possName').textContent = 'Possessing ' + nameOf(id);
+  $('#possView').hidden = false;
+  pad.classList.add('possessing');
+  if (sims.has(id)) {
+    const s = sims.get(id);
+    simHome = s.root.parentElement;
+    possBox.append(s.root);
+    s.root.style.pointerEvents = 'auto';
+    s.possess(true);
+    tp.hidden = true; tpdot.hidden = true;
+    $('#possHelp').textContent = 'Touch the screen directly: drag panels, tap ⤢ to maximise or ✕ to dismiss.';
+  } else {
+    tp.hidden = false;
+    $('#possHelp').textContent = 'Your finger drives the cursor on the real screen.';
+  }
+  requestAnimationFrame(fitMinis);
+  publish();
+  blip('possess');
+}
+function endPossess() {
+  if (!possessed) return;
+  if (sims.has(possessed)) {
+    const s = sims.get(possessed);
+    s.possess(false);
+    s.root.style.pointerEvents = '';
+    simHome?.append(s.root);
+  }
+  sendCur(null);
+  possessed = null;
+  $('#possView').hidden = true;
+  pad.classList.remove('possessing');
+  fitMinis();
+  publish();
+  blip('release');
+  hint('Released');
+}
+$('#release').onclick = endPossess;
+
+// Remote possession: the 16:9 box is the screen. Hover-move, tap = click,
+// press-and-hold then drag = drag. Cursor state rides in presence.
+let tpState = null;
+function sendCur(c) { room?.presence({ cur: c }).catch(() => {}); }
+function tpFrac(e) { const r = possBox.getBoundingClientRect(); return [clamp((e.clientX - r.left) / r.width, 0, 1), clamp((e.clientY - r.top) / r.height, 0, 1)]; }
+function tpShow(x, y, down) { tpdot.hidden = false; tpdot.style.left = x * 100 + '%'; tpdot.style.top = y * 100 + '%'; tpdot.classList.toggle('down', down); }
+possBox.addEventListener('pointerdown', e => {
+  if (!possessed || sims.has(possessed)) return;
+  possBox.setPointerCapture(e.pointerId);
+  const [x, y] = tpFrac(e);
+  tpState = { x0: e.clientX, y0: e.clientY, t0: performance.now(), down: false, moved: false };
+  tpState.timer = setTimeout(() => { if (tpState && !tpState.moved) { tpState.down = true; const [a, b] = tpState.at; sendCur({ x: a, y: b, down: true }); tpShow(a, b, true); blip('click'); } }, 280);
+  tpState.at = [x, y];
+  sendCur({ x, y, down: false });
+  tpShow(x, y, false);
+});
+possBox.addEventListener('pointermove', e => {
+  if (!tpState) return;
+  const [x, y] = tpFrac(e);
+  tpState.at = [x, y];
+  if (Math.hypot(e.clientX - tpState.x0, e.clientY - tpState.y0) > 10 && !tpState.down) { tpState.moved = true; clearTimeout(tpState.timer); }
+  sendCur({ x, y, down: tpState.down });
+  tpShow(x, y, tpState.down);
+});
+function tpEnd() {
+  if (!tpState) return;
+  clearTimeout(tpState.timer);
+  const [x, y] = tpState.at;
+  if (!tpState.down && !tpState.moved && performance.now() - tpState.t0 < 280) {
+    // A tap: hold "down" long enough to survive presence coalescing.
+    sendCur({ x, y, down: true }); tpShow(x, y, true); blip('click');
+    setTimeout(() => { sendCur({ x, y, down: false }); tpShow(x, y, false); }, 140);
+  } else { sendCur({ x, y, down: false }); tpShow(x, y, false); }
+  tpState = null;
+}
+possBox.addEventListener('pointerup', tpEnd);
+possBox.addEventListener('pointercancel', tpEnd);
+
+/* ----- dock ----- */
+function beamTo() { return aim || lastAim || screenIds()[0]; }
+$('#beam').onclick = () => {
+  const card = cardFromText($('#compose').value), to = beamTo();
+  if (!to) return hint('No screen to beam to');
+  if (!card) return hint('Type something to beam first');
+  putTo(to, card);
+  $('#compose').value = '';
+  hint(`Beamed to ${nameOf(to)}`);
+};
+$('#demo').onclick = () => {
+  const to = beamTo();
+  if (!to) return hint('No screen to beam to');
+  putTo(to, makeCard(PRESETS[Math.floor(Math.random() * PRESETS.length)]));
+  hint(`Beamed to ${nameOf(to)}`);
+};
+function simLabel() { $('#simTog').textContent = 'Simulated screens: ' + (simOn ? 'on' : 'off'); $('#simTog').classList.toggle('on', simOn); }
+$('#simTog').onclick = () => {
+  if (possessed && sims.has(possessed)) endPossess();
+  simOn = !simOn; store.set('sdl-sim', simOn); simLabel(); aimAt(null); buildTiles();
+};
+simLabel();
+$('#back').onclick = () => { location.hash = ''; store.set('sdl-mode', null); location.reload(); };
+
+/* ----- boot ----- */
+const want = location.hash === '#display' ? 'display' : location.hash === '#controller' ? 'ctl' : store.get('sdl-mode', null);
+if (want === 'display' && store.get('sdl-name', '')) startDisplay();
+else if (want === 'ctl') startCtl();
+else show('start');
+}
+</script>
+</body>
+</html>
